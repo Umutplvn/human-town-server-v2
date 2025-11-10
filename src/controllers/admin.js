@@ -1,183 +1,190 @@
 "use strict";
 
 const Admin = require("../models/admin");
-const Token = require("../models/token");
-const passwordEncrypt = require("../helpers/passwordEncrypt");
-/* -------------------------------------------------------
-    EXPRESSJS -Human Town Project
-------------------------------------------------------- */
+const Mail = require("../models/mail");
+const mailgun = require("mailgun-js");
 
+// Mailgun Bağlantısı
+const mg = mailgun({ 
+  apiKey: process.env.MAILGUN_API_KEY, 
+  domain: process.env.MAILGUN_DOMAIN 
+});
+
+// --------------------- Helper: Tam Kullanıcıyı Getir ---------------------
+// Authorization middleware'i req.user'ı ID olarak set ettiği için kullanılır.
+async function getFullUserFromRequest(req) {
+  if (!req.user) return null; 
+  return Admin.findById(req.user); 
+}
+
+// --------------------- Controller ---------------------
 module.exports = {
-  create: async (req, res) => {
-    try {
-      let passcode = Math.floor(Math.random() * 100000) + 2000;
-      const { name, email, password } = req.body;
-      const user = await Admin.findOne({ email });
-      const upName = name?.charAt(0).toUpperCase() + name?.slice(1).toLowerCase();
-  
-      if (!name || !email || !password) {
-        return res.status(400).send({
-          error: true,
-          message: "Please fill the required credentials.",
-        });
-      }
-  
-      if (user) {
-        return res.status(400).send({ error: true, message: "The email address is already in use." });
-      }
-  
-      const newUser = await Admin.create({
-        name,
-        email,
-        password: passwordEncrypt(password),
-        owner: false,
-        authorization: false,
-        verified: false,
-      });
-  
-      const tokenData = "Token " + passwordEncrypt(newUser._id + `${new Date()}`);
-      await Token.create({ userId: newUser._id, token: tokenData });
-  
-  
-      res.send({
-        error: false,
-        result: newUser,
-        Token: tokenData,
-        passcode,
-      });
-  
-    } catch (error) {
-      console.error("Error during user creation:", error);
-      res.status(500).send({
-        error: true,
-        message: "An error occurred while processing your request.",
-      });
-    }
-  },
-  
 
-  update: async (req, res) => {
-    const { updateData } = req.body;
-    const { userId } = req.params;
-  
-    if (updateData.password) {
-      updateData.password = passwordEncrypt(updateData.password); 
-    }
-  
-    try {
-      const result = await Admin.findOneAndUpdate(
-        { _id: userId },
-        updateData,
-        { new: true, runValidators: true }
-      );
-  
-      res.send({
-        error: false,
-        result
-      });
-    } catch (error) {
-      console.error("Update failed:", error);
-      res.status(500).send({
-        error: true,
-        message: "Failed!"
-      });
-    }
-  },
-
-  verify: async (req, res) => {
-  
-    const {  userId } = req.params;
-
-      const updatedUser = await Admin.findOneAndUpdate(
-        { _id: userId },
-        {verified:true},
-        { new: true, runValidators: true }
-      );
-      res.status(202).send({
-        error: false,
-        result: updatedUser,
-      });
-    
-    
-  },
-
-  updatePassword: async (req, res) => {
-    const password = req.body.password;
-
-    await Admin.updateOne(
-      { _id: req.user },
-      { password: passwordEncrypt(password) },
-      {
-        runValidators: true,
-      }
-    );
-
-    const newData = await Admin.findOne({ _id: req.user });
-    res.status(202).send({
-      error: false,
-      message: "Password has changed successfully.",
-      newData,
-    });
-  },
-
-  delete: async (req, res) => {
-    const { userId } = req.body;
-    const data = await Admin.deleteOne({ _id: userId });
-
-    if (data.deletedCount >= 1) {
-      res.send({
-        message: "Successfully deleted",
-      });
-    } else {
-      res.send({
-        message: "There is no recording to be deleted.",
-      });
-    }
-  },
-
-
-  updateForgottenPassword: async (req, res) => {
-    const password = req.body.password;
-    const {userId}=req.params
-
-    await Admin.updateOne(
-      { _id: userId },
-      { password: passwordEncrypt(password) },
-      {
-        runValidators: true,
-      }
-    );
-    const newData = await Admin.findOne({ _id: userId });
-    const tokenData = "Token " + passwordEncrypt(userId + `${new Date()}`);
-    await Token.create({ userId: userId, token: tokenData });
-
-    res.status(202).send({
-      error: false,
-      message: "Password has changed successfully.",
-      result: newData,
-      Token: tokenData
-    });
-  },
-
-
-
+  // ---------------- List Users ----------------
   list: async (req, res) => {
-    const data = await req.getModelList(Admin);
-    const user = req.user;
-    const isAdmin = await Admin.findOne({ _id: user });
-
-    if(isAdmin.owner){
-      res.status(200).send({
-        error: false,
-        count: data.length,
-        result: data,
-      });
-    }else{
-      res.status(200).send({
-        error: false,
-        result: "You have no authorization to see this page.",
-      });
+    try {
+      const users = await Admin.find().select("-password");
+      res.json({ error: false, users });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: true, message: "Kullanıcı listesi alınamadı." });
     }
-
   },
+
+  // ---------------- Delete User ----------------
+  deleteUser: async (req, res) => {
+    try {
+      // Owner yetkisi kontrolü buraya eklenebilir.
+      const { userId } = req.body;
+      if (!userId) return res.status(400).json({ error: true, message: "userId gerekli." });
+
+      await Admin.deleteOne({ _id: userId });
+      res.json({ error: false, message: "Kullanıcı silindi." });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: true, message: "Kullanıcı silinemedi." });
+    }
+  },
+
+  // ---------------- Send Mail ----------------
+  sendMail: async (req, res) => {
+    try {
+      const fromUser = await getFullUserFromRequest(req); 
+      if (!fromUser) return res.status(401).json({ error: true, message: "Yetkisiz veya geçersiz token." });
+
+      const { toEmail, subject, message } = req.body;
+      if (!toEmail || !subject || !message)
+        return res.status(400).json({ error: true, message: "Tüm alanları doldurun." });
+
+      // 1. Alıcının Sistem İçi mi Dışı mı Olduğunu Belirle
+      const isInternal = toEmail.endsWith("@human.town");
+      let toUser = null;
+      let mail;
+
+      if (isInternal) {
+        // Sistem İçi (@human.town) - DB'de arıyoruz
+        toUser = await Admin.findOne({ email: toEmail });
+      }
+
+      // 2. DB'ye Kayıt İşlemi
+      if (toUser) {
+          // Sistem İçi Alıcı DB'de bulundu. (Kayıt Tipi: İç)
+          mail = await Mail.create({
+              from: fromUser._id,
+              to: toUser._id,
+              subject,
+              message,
+              isExternal: false,
+          });
+      } else {
+          // Sistem Dışı Alıcı (veya bulunamayan @human.town adresi). (Kayıt Tipi: Dış)
+          mail = await Mail.create({
+              from: fromUser._id,
+              externalEmail: toEmail, 
+              subject,
+              message,
+              isExternal: true, 
+          });
+      }
+      
+      // 3. Mailgun Üzerinden Gönderim
+      // FROM adresi: Kullanıcının kendi @human.town adresi (Mailgun'da doğrulanmış olmalı)
+      const data = {
+        from: `${fromUser.name} <${fromUser.email}>`, 
+        to: toEmail,                                
+        subject,
+        text: message
+      };
+
+      mg.messages().send(data, function (error, body) {
+        if (error) console.error("Mailgun error:", error);
+      });
+
+      res.json({ error: false, mail, message: "Mail başarıyla gönderildi." });
+
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: true, message: "Mail gönderilemedi." });
+    }
+  },
+
+  // ---------------- List Received Mails (Inbox) ----------------
+  inbox: async (req, res) => {
+    try {
+      const userId = req.user; 
+      if (!userId) return res.status(401).json({ error: true, message: "Yetkisiz." });
+
+      // Sadece sistem içi (isExternal: false) ve silinmemiş mailleri listele
+      const mails = await Mail.find({ 
+          to: userId, 
+          deletedByReceiver: false, 
+          isExternal: false // Sadece DB'de kaydı tutulan iç mailler
+      })
+        .populate("from", "name email")
+        .sort({ createdAt: -1 });
+
+      res.json({ error: false, mails });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: true, message: "Inbox alınamadı." });
+    }
+  },
+
+  // ---------------- List Sent Mails ----------------
+  sent: async (req, res) => {
+    try {
+      const userId = req.user; 
+      if (!userId) return res.status(401).json({ error: true, message: "Yetkisiz." });
+
+      // Gönderilen mailleri listele (to veya externalEmail alanı dolu olanlar)
+      const mails = await Mail.find({ from: userId, deletedBySender: false })
+        .populate("to", "name email") // Sistem içi alıcı varsa getir
+        .sort({ createdAt: -1 });
+
+      res.json({ error: false, mails });
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: true, message: "Gönderilen mailler alınamadı." });
+    }
+  },
+
+  // ---------------- Delete Mail (for both sides) ----------------
+  deleteMail: async (req, res) => {
+    try {
+      const userId = req.user; 
+      if (!userId) return res.status(401).json({ error: true, message: "Yetkisiz." });
+
+      const { mailId } = req.params;
+      const mail = await Mail.findById(mailId);
+      if (!mail) return res.status(404).json({ error: true, message: "Mail bulunamadı." });
+
+      // Sadece iç maillerde alıcı silme mantığı çalışır
+      if (!mail.isExternal) {
+        // Kullanıcı gönderici ise
+        if (mail.from.toString() === userId.toString()) mail.deletedBySender = true;
+        // Kullanıcı alıcı ise
+        if (mail.to && mail.to.toString() === userId.toString()) mail.deletedByReceiver = true;
+
+        // İki taraf da sildiyse tamamen sil
+        if (mail.deletedBySender && mail.deletedByReceiver) {
+          await Mail.deleteOne({ _id: mailId });
+        } else {
+          await mail.save();
+        }
+      } else {
+        // Dış mail ise, sadece gönderenin silme hakkı vardır.
+        if (mail.from.toString() === userId.toString()) {
+             await Mail.deleteOne({ _id: mailId });
+        } else {
+            return res.status(403).json({ error: true, message: "Bu maili silme yetkiniz yok." });
+        }
+      }
+
+      res.json({ error: false, message: "Mail silindi." });
+
+    } catch (err) {
+      console.error(err);
+      res.status(500).json({ error: true, message: "Mail silinemedi." });
+    }
+  }
 };

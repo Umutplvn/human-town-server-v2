@@ -1,56 +1,58 @@
-"use strict"
+"use strict";
 
-/*--------------------------------------*
-EXPRESSJS - Human Town Project with Mongoose
-/*--------------------------------------*/
+/* -------------------------------------------------------
+   EXPRESSJS - Human Town Project
+------------------------------------------------------- */
 
-const express=require('express')
-const app=express()
-require('dotenv').config()
-const PORT=process.env.PORT
-const HOST=process.env.HOST
-const cors = require('cors');
+const express = require("express");
+const cors = require("cors");
+const dotenv = require("dotenv");
+const app = express();
 
-/*--------------------------------------*/
+// 🌍 Load environment variables
+dotenv.config();
+const PORT = process.env.PORT || 8000;
+const HOST = process.env.HOST || "http://localhost";
 
-app.use(express.json())
+/* ------------------------------------------------------- */
+// 🔌 Middlewares
+app.use(express.json());
 app.use(cors());
 
-/*--------------------------------------*/
-//! Connect to MongoDB with Mongoose:
-require('./src/configs/dbConnection')
+/* ------------------------------------------------------- */
+// 🧠 Connect to MongoDB
+require("./src/configs/dbConnection");
 
-/*--------------------------------------*/
-
-//! Authorization Middleware
+/* ------------------------------------------------------- */
+// 🔐 Authorization Middleware
 app.use(require("./src/middlewares/authorization"));
 
-/*--------------------------------------*/
-//! Searching&Sorting&Pagination:
+/* ------------------------------------------------------- */
+// 🔎 Search / Sort / Pagination Middleware
 app.use(require("./src/middlewares/findSearchSortPage"));
 
-/*--------------------------------------*/
+/* ------------------------------------------------------- */
+// 🚦 Routes
+app.use("/api/admin", require("./src/routes/admin"));
+app.use("/api/auth", require("./src/routes/auth")); // <-- path sadeleştirildi
 
-//! Routes:
-app.use('/api/admin', require('./src/routes/admin'))
-app.use('/api/control/auth', require('./src/routes/auth'))
+/* ------------------------------------------------------- */
+// 🏠 Home Route
+app.get("/", (req, res) => {
+  res.status(200).send({
+    error: false,
+    message: "Welcome to Human Town API 🏙️",
+  });
+});
 
-/*--------------------------------------*/
+/* ------------------------------------------------------- */
+// ❗ Error Handler Middleware
+app.use(require("./src/errorHandler"));
 
-//! Home Page
-app.get('/', (req, res)=>{
-    res.send({
-        err:false,
-        message:'Welcome Home',
-    })
-})
+/* ------------------------------------------------------- */
+// 🚀 Start Server
+app.listen(PORT, () => {
+  console.log(`✅ Server is running at: ${HOST}:${PORT}`);
+});
 
-
-/*--------------------------------------*/
-//! errorHandler:
-app.use(require('./src/errorHandler'))
-
-/*--------------------------------------*/
-app.listen(PORT, ()=>console.log(`App is running: ${HOST}:${PORT} `))
-
-module.exports=app
+module.exports = app;
