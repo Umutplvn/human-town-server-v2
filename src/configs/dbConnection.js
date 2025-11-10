@@ -1,6 +1,6 @@
 "use strict"
 /* -------------------------------------------------------
-    EXPRESSJS - How To Sell Project with Mongoose
+    EXPRESSJS - Human Town Project with Mongoose
 ------------------------------------------------------- */
 
 const mongoose = require('mongoose')

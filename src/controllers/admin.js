@@ -3,10 +3,8 @@
 const Admin = require("../models/admin");
 const Token = require("../models/token");
 const passwordEncrypt = require("../helpers/passwordEncrypt");
-const sendVerificationEmail = require("../helpers/emailVerification");
-const forgotPassVerify=require('../helpers/forgotPassVerify')
 /* -------------------------------------------------------
-    EXPRESSJS - How To Sell Project
+    EXPRESSJS -Human Town Project
 ------------------------------------------------------- */
 
 module.exports = {
@@ -40,7 +38,6 @@ module.exports = {
       const tokenData = "Token " + passwordEncrypt(newUser._id + `${new Date()}`);
       await Token.create({ userId: newUser._id, token: tokenData });
   
-      await sendVerificationEmail(email, passcode, upName);
   
       res.send({
         error: false,
@@ -138,32 +135,6 @@ module.exports = {
     }
   },
 
-  forgotPass: async (req, res) => {
-    const { email } = req.body;
-    const user = await Admin.findOne({ email });
-    const upName =user?.name.charAt(0).toUpperCase() + user?.name.slice(1).toLowerCase();
-
-    if (!user) {
-      res.status(400).send({ error: true, message: "User not found!" });
-      return;
-    } 
-
-    const tokenData = "Token " + passwordEncrypt(user._id + `${new Date()}`);
-    await Token.create({ userId: user._id, token: tokenData });
-
-    try {
-      await forgotPassVerify({ email, name: upName, userId: user._id });
-  
-      res.status(201).send({
-        error: false,
-        Token: tokenData,
-        result: user,
-      });
-    } catch (error) {
-      console.error(error);
-      res.status(500).send({ error: true, message: "Error sending verification email" });
-    }
-  },
 
   updateForgottenPassword: async (req, res) => {
     const password = req.body.password;

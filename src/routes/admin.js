@@ -1,6 +1,6 @@
 "use strict";
 /* -------------------------------------------------------
-    EXPRESSJS - How To Sell Project
+    EXPRESSJS - Human Town Project
 ------------------------------------------------------- */
 const router=require('express').Router()
 const Admin=require('../controllers/admin')
@@ -11,7 +11,6 @@ router.put('/verify/:userId', Admin.verify)
 router.put('/updatepass', Admin.updatePassword)
 router.delete('/delete', Admin.delete)
 router.get('/list', Admin.list)
-router.post("/forgotpass", Admin.forgotPass)
 router.put("/updateforgettenpass/:userId", Admin.updateForgottenPassword)
 
 

@@ -1,7 +1,7 @@
 "use strict"
 
 /*--------------------------------------*
-EXPRESSJS - How To Sell Project with Mongoose
+EXPRESSJS - Human Town Project with Mongoose
 /*--------------------------------------*/
 
 const express=require('express')
@@ -32,8 +32,7 @@ app.use(require("./src/middlewares/findSearchSortPage"));
 /*--------------------------------------*/
 
 //! Routes:
-app.use('/api/user', require('./src/routes/user'))
-app.use('/api/control/admin', require('./src/routes/admin'))
+app.use('/api/admin', require('./src/routes/admin'))
 app.use('/api/control/auth', require('./src/routes/auth'))
 
 /*--------------------------------------*/
